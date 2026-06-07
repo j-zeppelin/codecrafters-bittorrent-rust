@@ -9,7 +9,7 @@
   env.GREET = "devenv";
 
   # https://devenv.sh/packages/
-  packages = [pkgs.git pkgs.codecrafters-cli pkgs.gdbgui];
+  packages = with pkgs; [git codecrafters-cli gdbgui openssl];
 
   # https://devenv.sh/languages/
   languages.rust = {
