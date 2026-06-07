@@ -19,7 +19,7 @@ impl fmt::Display for ParserData {
                 write!(f, "[")?;
                 for (idx, item) in items.iter().enumerate() {
                     if idx > 0 {
-                        write!(f, ", ")?;
+                        write!(f, ",")?;
                     }
 
                     write!(f, "{item}")?;
@@ -31,7 +31,7 @@ impl fmt::Display for ParserData {
 
                 for (idx, (k, v)) in map.iter().enumerate() {
                     if idx > 0 {
-                        write!(f, ", ")?;
+                        write!(f, ",")?;
                     }
                     write!(f, "{}: {v}", String::from_utf8_lossy(k))?;
                 }
