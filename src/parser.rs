@@ -82,12 +82,13 @@ impl<'a> Parser<'a> {
 
     fn parse_int(&mut self) -> anyhow::Result<ParserData> {
         self.pos += 1; // skip i
+
         let end_idx = self.find_idx(b'e')?;
         let num: i64 = from_utf8(&self.data[self.pos..end_idx])
             .context(format!("invalid utf-8 in int"))?
             .parse()?;
 
-        self.pos += end_idx + 1; // skip e
+        self.pos = end_idx + 1; // skip e
         Ok(ParserData::Number(num))
     }
 
@@ -109,7 +110,7 @@ impl<'a> Parser<'a> {
         self.pos += 1; //skip l
         let mut res: Vec<ParserData> = vec![];
 
-        while self.peek_next().is_some() && self.data.len() != self.pos + 1 {
+        while self.peek_next() != Some(b'e') && self.data.len() != self.pos + 1 {
             res.push(self.parse()?);
         }
         self.pos += 1; // skip e
