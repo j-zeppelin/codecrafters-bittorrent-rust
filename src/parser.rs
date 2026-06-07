@@ -14,7 +14,7 @@ impl fmt::Display for Data {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Data::Number(num) => write!(f, "{num}"),
-            Data::Str(bytes) => write!(f, "{}", String::from_utf8_lossy(bytes)),
+            Data::Str(bytes) => write!(f, "\"{}\"", String::from_utf8_lossy(bytes)),
             Data::List(items) => {
                 write!(f, "[")?;
                 for (idx, item) in items.iter().enumerate() {
