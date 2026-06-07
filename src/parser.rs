@@ -3,19 +3,19 @@ use std::{collections::BTreeMap, fmt, str::from_utf8};
 use anyhow::Context;
 
 #[derive(Debug)]
-pub enum Data {
+pub enum ParserData {
     Number(i64),
     Str(Vec<u8>),
-    List(Vec<Data>),
-    Dict(BTreeMap<Vec<u8>, Data>),
+    List(Vec<ParserData>),
+    Dict(BTreeMap<Vec<u8>, ParserData>),
 }
 
-impl fmt::Display for Data {
+impl fmt::Display for ParserData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Data::Number(num) => write!(f, "{num}"),
-            Data::Str(bytes) => write!(f, "\"{}\"", String::from_utf8_lossy(bytes)),
-            Data::List(items) => {
+            ParserData::Number(num) => write!(f, "{num}"),
+            ParserData::Str(bytes) => write!(f, "\"{}\"", String::from_utf8_lossy(bytes)),
+            ParserData::List(items) => {
                 write!(f, "[")?;
                 for (idx, item) in items.iter().enumerate() {
                     if idx > 0 {
@@ -26,7 +26,7 @@ impl fmt::Display for Data {
                 }
                 write!(f, "]")
             }
-            Data::Dict(map) => {
+            ParserData::Dict(map) => {
                 write!(f, "{{")?;
 
                 for (idx, (k, v)) in map.iter().enumerate() {
@@ -63,7 +63,7 @@ impl<'a> Parser<'a> {
             .context(format!("byte not found: {}", byte as char))
     }
 
-    pub fn parse(&mut self) -> anyhow::Result<Data> {
+    pub fn parse(&mut self) -> anyhow::Result<ParserData> {
         let Some(next) = self.peek_next() else {
             return Err(anyhow::anyhow!("got empty string"));
         };
@@ -71,7 +71,7 @@ impl<'a> Parser<'a> {
         match next {
             b'i' => self.parse_int(),
             b'0'..=b'9' => self.parse_string(),
-            b'l' => todo!(),
+            b'l' => self.parse_list(),
             b'd' => todo!(),
             other => Err(anyhow::anyhow!(format!(
                 "Unexpected character: {}",
@@ -80,18 +80,18 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_int(&mut self) -> anyhow::Result<Data> {
-        self.pos += 1;
+    fn parse_int(&mut self) -> anyhow::Result<ParserData> {
+        self.pos += 1; // skip i
         let end_idx = self.find_idx(b'e')?;
         let num: i64 = from_utf8(&self.data[self.pos..end_idx])
             .context(format!("invalid utf-8 in int"))?
             .parse()?;
 
-        self.pos += end_idx + 1;
-        Ok(Data::Number(num))
+        self.pos += end_idx + 1; // skip e
+        Ok(ParserData::Number(num))
     }
 
-    fn parse_string(&mut self) -> anyhow::Result<Data> {
+    fn parse_string(&mut self) -> anyhow::Result<ParserData> {
         let colon_idx = self.find_idx(b':')?;
         let start_idx = colon_idx + 1;
 
@@ -100,9 +100,20 @@ impl<'a> Parser<'a> {
             .parse()?;
 
         let str = &self.data[start_idx..(start_idx + len)];
+        self.pos += colon_idx + len;
 
-        self.pos += start_idx + len;
+        Ok(ParserData::Str(str.to_vec()))
+    }
 
-        Ok(Data::Str(str.to_vec()))
+    fn parse_list(&mut self) -> anyhow::Result<ParserData> {
+        self.pos += 1; //skip l
+        let mut res: Vec<ParserData> = vec![];
+
+        while self.peek_next().is_some() {
+            res.push(self.parse()?);
+        }
+        self.pos += 1; // skip e
+
+        Ok(ParserData::List(res))
     }
 }
