@@ -72,7 +72,7 @@ impl<'a> Parser<'a> {
             b'i' => self.parse_int(),
             b'0'..=b'9' => self.parse_string(),
             b'l' => self.parse_list(),
-            b'd' => todo!(),
+            b'd' => self.parse_dict(),
             other => Err(anyhow::anyhow!(format!(
                 "Unexpected character: {}",
                 other as char
@@ -116,5 +116,19 @@ impl<'a> Parser<'a> {
         self.pos += 1; // skip e
 
         Ok(ParserData::List(res))
+    }
+
+    fn parse_dict(&mut self) -> anyhow::Result<ParserData> {
+        self.pos += 1; // skip d
+        let mut res: BTreeMap<Vec<u8>, ParserData> = BTreeMap::new();
+
+        while self.peek_next() != Some(b'e') && self.data.len() != self.pos + 1 {
+            let k = self.parse()?;
+            let v = self.parse()?;
+
+            res.insert(k.to_string().as_bytes().to_vec(), v);
+        }
+
+        Ok(ParserData::Dict(res))
     }
 }
