@@ -100,7 +100,7 @@ impl<'a> Parser<'a> {
             .parse()?;
 
         let str = &self.data[start_idx..(start_idx + len)];
-        self.pos += colon_idx + len;
+        self.pos = start_idx + len;
 
         Ok(ParserData::Str(str.to_vec()))
     }
