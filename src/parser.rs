@@ -70,7 +70,7 @@ impl<'a> Parser<'a> {
 
         match next {
             b'i' => self.parse_int(),
-            b'0'..=b'9' => todo!(),
+            b'0'..=b'9' => self.parse_string(),
             b'l' => todo!(),
             b'd' => todo!(),
             other => Err(anyhow::anyhow!(format!(
@@ -82,17 +82,27 @@ impl<'a> Parser<'a> {
 
     fn parse_int(&mut self) -> anyhow::Result<Data> {
         self.pos += 1;
-        let e_pos = self.find_idx(b'e')?;
-        let num_string =
-            from_utf8(&self.data[self.pos..e_pos]).context(format!("invalid utf-8 in int"))?;
+        let end_idx = self.find_idx(b'e')?;
+        let num: i64 = from_utf8(&self.data[self.pos..end_idx])
+            .context(format!("invalid utf-8 in int"))?
+            .parse()?;
 
-        let num = num_string.parse::<i64>()?;
-
-        self.pos += e_pos + 1;
+        self.pos += end_idx + 1;
         Ok(Data::Number(num))
     }
 
     fn parse_string(&mut self) -> anyhow::Result<Data> {
-        todo!()
+        let colon_idx = self.find_idx(b':')?;
+        let start_idx = colon_idx + 1;
+
+        let len: usize = from_utf8(&self.data[self.pos..colon_idx])
+            .context("invalid utf-8 in int")?
+            .parse()?;
+
+        let str = &self.data[start_idx..(start_idx + len)];
+
+        self.pos += start_idx + len;
+
+        Ok(Data::Str(str.to_vec()))
     }
 }
