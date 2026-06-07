@@ -109,7 +109,7 @@ impl<'a> Parser<'a> {
         self.pos += 1; //skip l
         let mut res: Vec<ParserData> = vec![];
 
-        while self.peek_next().is_some() {
+        while self.peek_next().is_some() && self.data.len() != self.pos + 1 {
             res.push(self.parse()?);
         }
         self.pos += 1; // skip e
