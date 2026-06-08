@@ -17,6 +17,8 @@ serde_bytes = "0.11.12"                                            # for dealing
 serde_json = "1.0.105"                                             # for json mangling
 serde_urlencoded = "0.7.1"                                         # for url encoding
 sha1 = "0.10.1"                                                    # hashing
+strum = "0.28.0"
+strum_macros = "0.28.0"
 tempfile = "3"                                                     # creating temporary directories
 thiserror = "1.0.38"                                               # error handling
 tokio = { version = "1.23.0", features = ["full"] }                # async http requests

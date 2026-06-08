@@ -1,8 +1,9 @@
 use std::env;
 
-use crate::parser::Parser;
+use crate::{parser::Parser, torrent::Torrent};
 
 mod parser;
+mod torrent;
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = env::args().collect();
@@ -13,6 +14,12 @@ fn main() -> anyhow::Result<()> {
 
         let decoded_value = parser.parse()?;
         println!("{}", decoded_value.to_string());
+    }
+    if command == "info" {
+        let torrent = Torrent::parse(&args[2])?;
+
+        println!("Tracker URL: {}", torrent.announce);
+        println!("Length: {}", torrent.info.length);
     } else {
         println!("unknown command: {}", args[1])
     }

@@ -1,8 +1,9 @@
-use std::{collections::BTreeMap, fmt, str::from_utf8};
+use std::{collections::BTreeMap, fmt, mem::discriminant, str::from_utf8};
 
 use anyhow::Context;
+use strum_macros::{Display, EnumString};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ParserData {
     Number(i64),
     Str(Vec<u8>),
@@ -37,6 +38,17 @@ impl fmt::Display for ParserData {
                 }
                 write!(f, "}}")
             }
+        }
+    }
+}
+
+impl ParserData {
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::Number(_) => "number",
+            Self::Str(_) => "str",
+            Self::List(_) => "list",
+            Self::Dict(_) => "dict",
         }
     }
 }
@@ -126,8 +138,15 @@ impl<'a> Parser<'a> {
             let k = self.parse()?;
             let v = self.parse()?;
 
-            res.insert(k.to_string().as_bytes().to_vec(), v);
+            let key = match k {
+                ParserData::Str(bytes) => bytes,
+                _ => return Err(anyhow::anyhow!("dict key must be of type string"))?,
+            };
+
+            res.insert(key, v);
         }
+
+        self.pos += 1; // skip e
 
         Ok(ParserData::Dict(res))
     }
