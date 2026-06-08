@@ -31,6 +31,7 @@ fn main() -> anyhow::Result<()> {
         let hash = hasher.finalize();
         println!("Info Hash: {}", hex::encode(hash));
 
+        println!("Piece Length: {}", torrent.info.plength);
         println!("Piece Hashes:");
         for piece in torrent.info.pieces.chunks(20) {
             println!("{}", hex::encode(piece));
