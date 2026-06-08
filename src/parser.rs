@@ -33,7 +33,7 @@ impl fmt::Display for ParserData {
                     if idx > 0 {
                         write!(f, ",")?;
                     }
-                    write!(f, "{}:{v}", String::from_utf8_lossy(k))?;
+                    write!(f, "\"{}\":{v}", String::from_utf8_lossy(k))?;
                 }
                 write!(f, "}}")
             }
