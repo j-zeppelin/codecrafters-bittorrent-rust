@@ -25,11 +25,16 @@ fn main() -> anyhow::Result<()> {
         println!("Tracker URL: {}", torrent.announce);
         println!("Length: {}", torrent.info.length);
 
-        let encoded_info = Encoder::default().encode(&Data::from(torrent.info));
+        let encoded_info = Encoder::default().encode(&Data::from(&torrent.info));
         let mut hasher = Sha1::new();
         hasher.update(encoded_info);
         let hash = hasher.finalize();
         println!("Info Hash: {}", hex::encode(hash));
+
+        println!("Piece Hashes:");
+        for piece in torrent.info.pieces.chunks(20) {
+            println!("{}", hex::encode(piece));
+        }
     } else {
         println!("unknown command: {}", args[1])
     }

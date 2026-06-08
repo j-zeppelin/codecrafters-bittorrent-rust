@@ -12,8 +12,8 @@ pub enum Data {
     Dict(BTreeMap<Vec<u8>, Data>),
 }
 
-impl From<Info> for Data {
-    fn from(value: Info) -> Self {
+impl From<&Info> for Data {
+    fn from(value: &Info) -> Self {
         let mut map: BTreeMap<Vec<u8>, Data> = BTreeMap::new();
         map.insert(
             "length".as_bytes().to_vec(),
@@ -29,7 +29,10 @@ impl From<Info> for Data {
             Data::Str(value.name.as_bytes().to_vec()),
         );
 
-        map.insert("pieces".as_bytes().to_vec(), Data::Str(value.pieces));
+        map.insert(
+            "pieces".as_bytes().to_vec(),
+            Data::Str(value.pieces.clone()),
+        );
 
         Self::Dict(map)
     }
