@@ -14,8 +14,7 @@ fn main() -> anyhow::Result<()> {
 
         let decoded_value = parser.parse()?;
         println!("{}", decoded_value.to_string());
-    }
-    if command == "info" {
+    } else if command == "info" {
         let torrent = Torrent::parse(&args[2])?;
 
         println!("Tracker URL: {}", torrent.announce);
