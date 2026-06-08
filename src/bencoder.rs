@@ -2,20 +2,45 @@ use std::{collections::BTreeMap, fmt, str::from_utf8};
 
 use anyhow::Context;
 
+use crate::torrent::Info;
+
 #[derive(Debug, Clone)]
-pub enum ParserData {
+pub enum Data {
     Number(i64),
     Str(Vec<u8>),
-    List(Vec<ParserData>),
-    Dict(BTreeMap<Vec<u8>, ParserData>),
+    List(Vec<Data>),
+    Dict(BTreeMap<Vec<u8>, Data>),
 }
 
-impl fmt::Display for ParserData {
+impl From<Info> for Data {
+    fn from(value: Info) -> Self {
+        let mut map: BTreeMap<Vec<u8>, Data> = BTreeMap::new();
+        map.insert(
+            "length".as_bytes().to_vec(),
+            Data::Number(value.length as i64),
+        );
+        map.insert(
+            "piece length".as_bytes().to_vec(),
+            Data::Number(value.plength as i64),
+        );
+
+        map.insert(
+            "name".as_bytes().to_vec(),
+            Data::Str(value.name.as_bytes().to_vec()),
+        );
+
+        map.insert("pieces".as_bytes().to_vec(), Data::Str(value.pieces));
+
+        Self::Dict(map)
+    }
+}
+
+impl fmt::Display for Data {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ParserData::Number(num) => write!(f, "{num}"),
-            ParserData::Str(bytes) => write!(f, "\"{}\"", String::from_utf8_lossy(bytes)),
-            ParserData::List(items) => {
+            Data::Number(num) => write!(f, "{num}"),
+            Data::Str(bytes) => write!(f, "\"{}\"", String::from_utf8_lossy(bytes)),
+            Data::List(items) => {
                 write!(f, "[")?;
                 for (idx, item) in items.iter().enumerate() {
                     if idx > 0 {
@@ -26,7 +51,7 @@ impl fmt::Display for ParserData {
                 }
                 write!(f, "]")
             }
-            ParserData::Dict(map) => {
+            Data::Dict(map) => {
                 write!(f, "{{")?;
 
                 for (idx, (k, v)) in map.iter().enumerate() {
@@ -41,7 +66,7 @@ impl fmt::Display for ParserData {
     }
 }
 
-impl ParserData {
+impl Data {
     pub fn type_name(&self) -> &'static str {
         match self {
             Self::Number(_) => "number",
@@ -52,12 +77,12 @@ impl ParserData {
     }
 }
 
-pub struct Parser<'a> {
+pub struct Decoder<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
-impl<'a> Parser<'a> {
+impl<'a> Decoder<'a> {
     pub fn new(data: &'a [u8]) -> Self {
         Self { data, pos: 0 }
     }
@@ -74,7 +99,7 @@ impl<'a> Parser<'a> {
             .context(format!("byte not found: {}", byte as char))
     }
 
-    pub fn parse(&mut self) -> anyhow::Result<ParserData> {
+    pub fn parse(&mut self) -> anyhow::Result<Data> {
         let Some(next) = self.peek_next() else {
             return Err(anyhow::anyhow!("got empty string"));
         };
@@ -91,7 +116,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_int(&mut self) -> anyhow::Result<ParserData> {
+    fn parse_int(&mut self) -> anyhow::Result<Data> {
         self.pos += 1; // skip i
 
         let end_idx = self.find_idx(b'e')?;
@@ -100,10 +125,10 @@ impl<'a> Parser<'a> {
             .parse()?;
 
         self.pos = end_idx + 1; // skip e
-        Ok(ParserData::Number(num))
+        Ok(Data::Number(num))
     }
 
-    fn parse_string(&mut self) -> anyhow::Result<ParserData> {
+    fn parse_string(&mut self) -> anyhow::Result<Data> {
         let colon_idx = self.find_idx(b':')?;
         let start_idx = colon_idx + 1;
 
@@ -114,31 +139,31 @@ impl<'a> Parser<'a> {
         let str = &self.data[start_idx..(start_idx + len)];
         self.pos = start_idx + len;
 
-        Ok(ParserData::Str(str.to_vec()))
+        Ok(Data::Str(str.to_vec()))
     }
 
-    fn parse_list(&mut self) -> anyhow::Result<ParserData> {
+    fn parse_list(&mut self) -> anyhow::Result<Data> {
         self.pos += 1; //skip l
-        let mut res: Vec<ParserData> = vec![];
+        let mut res: Vec<Data> = vec![];
 
         while self.peek_next() != Some(b'e') && self.data.len() != self.pos + 1 {
             res.push(self.parse()?);
         }
         self.pos += 1; // skip e
 
-        Ok(ParserData::List(res))
+        Ok(Data::List(res))
     }
 
-    fn parse_dict(&mut self) -> anyhow::Result<ParserData> {
+    fn parse_dict(&mut self) -> anyhow::Result<Data> {
         self.pos += 1; // skip d
-        let mut res: BTreeMap<Vec<u8>, ParserData> = BTreeMap::new();
+        let mut res: BTreeMap<Vec<u8>, Data> = BTreeMap::new();
 
         while self.peek_next() != Some(b'e') && self.data.len() != self.pos + 1 {
             let k = self.parse()?;
             let v = self.parse()?;
 
             let key = match k {
-                ParserData::Str(bytes) => bytes,
+                Data::Str(bytes) => bytes,
                 _ => return Err(anyhow::anyhow!("dict key must be of type string"))?,
             };
 
@@ -147,6 +172,49 @@ impl<'a> Parser<'a> {
 
         self.pos += 1; // skip e
 
-        Ok(ParserData::Dict(res))
+        Ok(Data::Dict(res))
+    }
+}
+
+#[derive(Default)]
+pub struct Encoder {
+    target: Vec<u8>,
+}
+
+impl Encoder {
+    pub fn encode(&mut self, data: &Data) -> Vec<u8> {
+        match data {
+            Data::Number(num) => {
+                self.target.push(b'i');
+                self.target.extend_from_slice(num.to_string().as_bytes());
+                self.target.push(b'e');
+            }
+            Data::Str(str) => {
+                let len = str.len();
+                self.target.extend_from_slice(len.to_string().as_bytes());
+                self.target.push(b':');
+                self.target.extend(str);
+            }
+            Data::List(list) => {
+                self.target.push(b'l');
+                for item in list {
+                    self.encode(item);
+                }
+                self.target.push(b'e');
+            }
+            Data::Dict(map) => {
+                self.target.push(b'd');
+                for (k, v) in map {
+                    self.target
+                        .extend_from_slice(k.len().to_string().as_bytes());
+                    self.target.push(b':');
+                    self.target.extend_from_slice(k);
+                    self.encode(v);
+                }
+                self.target.push(b'e');
+            }
+        };
+
+        self.target.clone()
     }
 }

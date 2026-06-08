@@ -1,8 +1,13 @@
 use std::env;
 
-use crate::{parser::Parser, torrent::Torrent};
+use sha1::{Digest, Sha1};
 
-mod parser;
+use crate::{
+    bencoder::{Data, Decoder, Encoder},
+    torrent::Torrent,
+};
+
+mod bencoder;
 mod torrent;
 
 fn main() -> anyhow::Result<()> {
@@ -10,7 +15,7 @@ fn main() -> anyhow::Result<()> {
     let command = &args[1];
 
     if command == "decode" {
-        let mut parser = Parser::new(&args[2].as_bytes());
+        let mut parser = Decoder::new(&args[2].as_bytes());
 
         let decoded_value = parser.parse()?;
         println!("{}", decoded_value.to_string());
@@ -19,6 +24,12 @@ fn main() -> anyhow::Result<()> {
 
         println!("Tracker URL: {}", torrent.announce);
         println!("Length: {}", torrent.info.length);
+
+        let encoded_info = Encoder::default().encode(&Data::from(torrent.info));
+        let mut hasher = Sha1::new();
+        hasher.update(encoded_info);
+        let hash = hasher.finalize();
+        println!("Info Hash: {}", hex::encode(hash));
     } else {
         println!("unknown command: {}", args[1])
     }

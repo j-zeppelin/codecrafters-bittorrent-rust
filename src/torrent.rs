@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use anyhow::{Context, Ok};
 
-use crate::parser::{Parser, ParserData};
+use crate::bencoder::{Data, Decoder};
 
 pub struct Torrent {
     pub announce: reqwest::Url,
@@ -19,10 +19,10 @@ pub struct Info {
 impl Torrent {
     pub fn parse<T: Into<PathBuf>>(filepath: T) -> anyhow::Result<Torrent> {
         let content = fs::read(filepath.into())?;
-        let parsed_content = Parser::new(&content).parse()?;
+        let parsed_content = Decoder::new(&content).parse()?;
 
         match parsed_content {
-            crate::parser::ParserData::Dict(d) => {
+            crate::bencoder::Data::Dict(d) => {
                 let announce = Self::get_str(&d, "announce")?;
                 let info = Self::get_dict(&d, "info")?;
 
@@ -48,59 +48,56 @@ impl Torrent {
         }
     }
 
-    fn get_str(dict: &BTreeMap<Vec<u8>, ParserData>, key: &str) -> anyhow::Result<String> {
+    fn get_str(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<String> {
         match dict
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            ParserData::Str(bytes) => Ok(String::from_utf8(bytes.clone())?),
+            Data::Str(bytes) => Ok(String::from_utf8(bytes.clone())?),
             other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
         }
     }
 
-    fn get_bytes(dict: &BTreeMap<Vec<u8>, ParserData>, key: &str) -> anyhow::Result<Vec<u8>> {
+    fn get_bytes(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<Vec<u8>> {
         match dict
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            ParserData::Str(bytes) => Ok(bytes.to_vec()),
+            Data::Str(bytes) => Ok(bytes.to_vec()),
             other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
         }
     }
 
-    fn get_num(dict: &BTreeMap<Vec<u8>, ParserData>, key: &str) -> anyhow::Result<i64> {
+    fn get_num(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<i64> {
         match dict
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            ParserData::Number(num) => Ok(*num),
+            Data::Number(num) => Ok(*num),
             other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
         }
     }
 
     #[allow(unused)]
-    fn get_list(
-        dict: &BTreeMap<Vec<u8>, ParserData>,
-        key: &str,
-    ) -> anyhow::Result<Vec<ParserData>> {
+    fn get_list(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<Vec<Data>> {
         match dict
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            ParserData::List(list) => Ok(list.to_vec()),
+            Data::List(list) => Ok(list.to_vec()),
             other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
         }
     }
 
     fn get_dict(
-        dict: &BTreeMap<Vec<u8>, ParserData>,
+        dict: &BTreeMap<Vec<u8>, Data>,
         key: &str,
-    ) -> anyhow::Result<BTreeMap<Vec<u8>, ParserData>> {
+    ) -> anyhow::Result<BTreeMap<Vec<u8>, Data>> {
         match dict
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            ParserData::Dict(dict) => Ok(dict.clone()),
+            Data::Dict(dict) => Ok(dict.clone()),
             other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
         }
     }
