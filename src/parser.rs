@@ -1,7 +1,6 @@
-use std::{collections::BTreeMap, fmt, mem::discriminant, str::from_utf8};
+use std::{collections::BTreeMap, fmt, str::from_utf8};
 
 use anyhow::Context;
-use strum_macros::{Display, EnumString};
 
 #[derive(Debug, Clone)]
 pub enum ParserData {
