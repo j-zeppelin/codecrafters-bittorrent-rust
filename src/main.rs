@@ -7,6 +7,8 @@ use std::net::TcpStream;
 use anyhow::Context;
 use clap::Parser;
 use clap::Subcommand;
+use rand::RngExt;
+use rand::distr::Alphanumeric;
 
 use crate::tracker::TrackerRequest;
 use crate::tracker::TrackerResponse;
@@ -97,7 +99,7 @@ async fn main() -> anyhow::Result<()> {
             stream.write_all(b"BitTorrent protocol")?;
             stream.write_all(&[0; 8])?;
             stream.write_all(&torrent.info_hash())?;
-            stream.write_all(b"00112233445566778899")?;
+            stream.write_all(generate_peer_id().as_bytes())?;
 
             let mut res = vec![0u8; 74];
             stream.read_exact(&mut res)?;
@@ -107,4 +109,12 @@ async fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn generate_peer_id() -> String {
+    rand::rng()
+        .sample_iter(&Alphanumeric)
+        .take(20)
+        .map(char::from)
+        .collect()
 }
