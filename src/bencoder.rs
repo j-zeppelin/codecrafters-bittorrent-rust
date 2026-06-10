@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt, str::from_utf8};
 
 use anyhow::Context;
 
-use crate::torrent::Info;
+use crate::torrent::TorrentInfo;
 
 #[derive(Debug, Clone)]
 pub enum Data {
@@ -12,8 +12,8 @@ pub enum Data {
     Dict(BTreeMap<Vec<u8>, Data>),
 }
 
-impl From<&Info> for Data {
-    fn from(value: &Info) -> Self {
+impl From<&TorrentInfo> for Data {
+    fn from(value: &TorrentInfo) -> Self {
         let mut map: BTreeMap<Vec<u8>, Data> = BTreeMap::new();
         map.insert(
             "length".as_bytes().to_vec(),

@@ -2,13 +2,15 @@ use std::fs;
 use std::io::Read;
 use std::io::Write;
 use std::net::SocketAddrV4;
-use std::net::TcpStream;
 
 use anyhow::Context;
 use clap::Parser;
 use clap::Subcommand;
 use rand::RngExt;
 use rand::distr::Alphanumeric;
+use tokio::io::AsyncReadExt;
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
 
 use crate::tracker::TrackerRequest;
 use crate::tracker::TrackerResponse;
@@ -94,17 +96,17 @@ async fn main() -> anyhow::Result<()> {
 
             let socket_addr: SocketAddrV4 = peer_addr.parse().context("parse peer address")?;
 
-            let mut stream = TcpStream::connect(socket_addr)?;
-            stream.write_all(&[19u8])?;
-            stream.write_all(b"BitTorrent protocol")?;
-            stream.write_all(&[0; 8])?;
-            stream.write_all(&torrent.info_hash())?;
-            stream.write_all(generate_peer_id().as_bytes())?;
+            let mut stream = TcpStream::connect(socket_addr).await?;
+            stream.write_all(&[19u8]).await?;
+            stream.write_all(b"BitTorrent protocol").await?;
+            stream.write_all(&[0; 8]).await?;
+            stream.write_all(&torrent.info_hash()).await?;
+            stream.write_all(generate_peer_id().as_bytes()).await?;
 
-            let mut res = vec![0u8; 74];
-            stream.read_exact(&mut res)?;
+            let mut res = vec![0u8; 68];
+            stream.read_exact(&mut res).await?;
 
-            println!("Peer ID: {}", hex::encode(&res[54..]));
+            println!("Peer ID: {}", hex::encode(&res[48..]));
         }
     }
 

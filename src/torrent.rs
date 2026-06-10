@@ -6,10 +6,10 @@ use crate::bencoder::{self, Data, Decoder, Encoder};
 
 pub struct Torrent {
     pub announce: reqwest::Url,
-    pub info: Info,
+    pub info: TorrentInfo,
 }
 
-pub struct Info {
+pub struct TorrentInfo {
     pub length: usize,
     pub name: String,
     pub plength: usize,
@@ -42,7 +42,7 @@ impl TryFrom<Bytes> for Torrent {
 
                 Ok(Self {
                     announce: reqwest::Url::parse(&announce)?,
-                    info: Info {
+                    info: TorrentInfo {
                         length,
                         name,
                         plength,
