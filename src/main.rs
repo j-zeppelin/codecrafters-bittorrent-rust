@@ -104,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
             let mut res = vec![0u8; 74];
             stream.read_exact(&mut res)?;
 
-            println!("Peer ID: {}", hex::encode(&res[64..]));
+            println!("Peer ID: {}", hex::encode(&res[54..]));
         }
     }
 
