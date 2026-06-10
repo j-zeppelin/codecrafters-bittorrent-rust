@@ -177,6 +177,60 @@ impl<'a> Decoder<'a> {
 
         Ok(Data::Dict(res))
     }
+
+    pub fn get_str(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<String> {
+        match dict
+            .get(key.as_bytes())
+            .context(format!("missing key: {key}"))?
+        {
+            Data::Str(bytes) => Ok(String::from_utf8(bytes.clone())?),
+            other => Err(anyhow::anyhow!("expected str, got {}", other.type_name())),
+        }
+    }
+
+    pub fn get_bytes(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<Vec<u8>> {
+        match dict
+            .get(key.as_bytes())
+            .context(format!("missing key: {key}"))?
+        {
+            Data::Str(bytes) => Ok(bytes.to_vec()),
+            other => Err(anyhow::anyhow!("expected bytes, got {}", other.type_name())),
+        }
+    }
+
+    pub fn get_num(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<i64> {
+        match dict
+            .get(key.as_bytes())
+            .context(format!("missing key: {key}"))?
+        {
+            Data::Number(num) => Ok(*num),
+            other => Err(anyhow::anyhow!("expected num, got {}", other.type_name())),
+        }
+    }
+
+    #[allow(unused)]
+    pub fn get_list(dict: &BTreeMap<Vec<u8>, Data>, key: &str) -> anyhow::Result<Vec<Data>> {
+        match dict
+            .get(key.as_bytes())
+            .context(format!("missing key: {key}"))?
+        {
+            Data::List(list) => Ok(list.to_vec()),
+            other => Err(anyhow::anyhow!("expected list, got {}", other.type_name())),
+        }
+    }
+
+    pub fn get_dict(
+        dict: &BTreeMap<Vec<u8>, Data>,
+        key: &str,
+    ) -> anyhow::Result<BTreeMap<Vec<u8>, Data>> {
+        match dict
+            .get(key.as_bytes())
+            .context(format!("missing key: {key}"))?
+        {
+            Data::Dict(dict) => Ok(dict.clone()),
+            other => Err(anyhow::anyhow!("expected dict, got {}", other.type_name())),
+        }
+    }
 }
 
 #[derive(Default)]
