@@ -1,3 +1,10 @@
+use std::fs;
+use std::io::Read;
+use std::io::Write;
+use std::net::SocketAddrV4;
+use std::net::TcpStream;
+
+use anyhow::Context;
 use clap::Parser;
 use clap::Subcommand;
 
@@ -14,6 +21,7 @@ enum Command {
     Decode { value: String },
     Info { path: String },
     Peers { path: String },
+    Handshake { path: String, peer_addr: String },
 }
 
 #[derive(Parser)]
@@ -32,10 +40,11 @@ async fn main() -> anyhow::Result<()> {
             let mut parser = Decoder::new(value.as_bytes());
 
             let decoded_value = parser.parse()?;
-            println!("{}", decoded_value.to_string());
+            println!("{}", decoded_value);
         }
         Command::Info { path } => {
-            let torrent = Torrent::parse(path)?;
+            let bytes = fs::read(&path)?;
+            let torrent = Torrent::try_from(bytes)?;
 
             println!("Tracker URL: {}", torrent.announce);
             println!("Length: {}", torrent.info.length);
@@ -48,7 +57,8 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Command::Peers { path } => {
-            let torrent = Torrent::parse(path)?;
+            let bytes = fs::read(&path)?;
+            let torrent = Torrent::try_from(bytes)?;
 
             let info_hash: String = torrent
                 .info_hash()
@@ -72,9 +82,27 @@ async fn main() -> anyhow::Result<()> {
             let bytes = client.get(tracker_url).send().await?.bytes().await?;
 
             let tracker_response = TrackerResponse::try_from(bytes)?;
-            for addr in tracker_response.peers.iter() {
+            for addr in &tracker_response.peers {
                 println!("{addr}");
             }
+        }
+        Command::Handshake { path, peer_addr } => {
+            let bytes = fs::read(&path)?;
+            let torrent = Torrent::try_from(bytes)?;
+
+            let socket_addr: SocketAddrV4 = peer_addr.parse().context("parse peer address")?;
+
+            let mut stream = TcpStream::connect(socket_addr)?;
+            stream.write_all(&[19u8])?;
+            stream.write_all(b"BitTorrent protocol")?;
+            stream.write_all(&[0; 8])?;
+            stream.write_all(&torrent.info_hash())?;
+            stream.write_all(b"00112233445566778899")?;
+
+            let mut res = vec![0u8; 74];
+            stream.read_exact(&mut res)?;
+
+            println!("Peer ID: {}", hex::encode(&res[64..]));
         }
     }
 

@@ -1,9 +1,8 @@
-use std::{fs, path::PathBuf};
-
 use anyhow::Ok;
+use bytes::Bytes;
 use sha1::{Digest, Sha1};
 
-use crate::bencoder::{Data, Decoder, Encoder};
+use crate::bencoder::{self, Data, Decoder, Encoder};
 
 pub struct Torrent {
     pub announce: reqwest::Url,
@@ -17,13 +16,22 @@ pub struct Info {
     pub pieces: Vec<u8>,
 }
 
-impl Torrent {
-    pub fn parse<T: Into<PathBuf>>(filepath: T) -> anyhow::Result<Torrent> {
-        let content = fs::read(filepath.into())?;
-        let parsed_content = Decoder::new(&content).parse()?;
+impl TryFrom<Vec<u8>> for Torrent {
+    type Error = anyhow::Error;
+
+    fn try_from(value: Vec<u8>) -> Result<Self, Self::Error> {
+        Torrent::try_from(Bytes::from(value))
+    }
+}
+
+impl TryFrom<Bytes> for Torrent {
+    type Error = anyhow::Error;
+
+    fn try_from(bytes: Bytes) -> Result<Self, Self::Error> {
+        let parsed_content = Decoder::new(&bytes).parse()?;
 
         match parsed_content {
-            crate::bencoder::Data::Dict(d) => {
+            bencoder::Data::Dict(d) => {
                 let announce = Decoder::get_str(&d, "announce")?;
                 let info = Decoder::get_dict(&d, "info")?;
 
@@ -48,7 +56,9 @@ impl Torrent {
             ))),
         }
     }
+}
 
+impl Torrent {
     pub fn info_hash(&self) -> [u8; 20] {
         let encoded_info = Encoder::default().encode(&Data::from(&self.info));
         let mut hasher = Sha1::new();

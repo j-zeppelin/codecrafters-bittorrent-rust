@@ -4,7 +4,7 @@ use anyhow::Context;
 use bytes::Bytes;
 use serde::Serialize;
 
-use crate::bencoder::{self, Decoder};
+use crate::bencoder::Decoder;
 
 #[derive(Debug, Serialize)]
 pub struct TrackerRequest {
@@ -17,6 +17,7 @@ pub struct TrackerRequest {
 }
 
 #[derive(Debug)]
+#[allow(unused)]
 pub struct TrackerResponse {
     pub interval: usize,
     pub peers: Vec<SocketAddrV4>,

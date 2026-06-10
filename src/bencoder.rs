@@ -124,7 +124,7 @@ impl<'a> Decoder<'a> {
 
         let end_idx = self.find_idx(b'e')?;
         let num: i64 = from_utf8(&self.data[self.pos..end_idx])
-            .context(format!("invalid utf-8 in int"))?
+            .context("invalid utf-8 in int")?
             .parse()?;
 
         self.pos = end_idx + 1; // skip e
@@ -165,9 +165,8 @@ impl<'a> Decoder<'a> {
             let k = self.parse()?;
             let v = self.parse()?;
 
-            let key = match k {
-                Data::Str(bytes) => bytes,
-                _ => return Err(anyhow::anyhow!("dict key must be of type string"))?,
+            let Data::Str(key) = k else {
+                return Err(anyhow::anyhow!("dict key must be of type string"))?;
             };
 
             res.insert(key, v);
@@ -193,7 +192,7 @@ impl<'a> Decoder<'a> {
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            Data::Str(bytes) => Ok(bytes.to_vec()),
+            Data::Str(bytes) => Ok(bytes.clone()),
             other => Err(anyhow::anyhow!("expected bytes, got {}", other.type_name())),
         }
     }
@@ -214,7 +213,7 @@ impl<'a> Decoder<'a> {
             .get(key.as_bytes())
             .context(format!("missing key: {key}"))?
         {
-            Data::List(list) => Ok(list.to_vec()),
+            Data::List(list) => Ok(list.clone()),
             other => Err(anyhow::anyhow!("expected list, got {}", other.type_name())),
         }
     }
@@ -270,7 +269,7 @@ impl Encoder {
                 }
                 self.target.push(b'e');
             }
-        };
+        }
 
         self.target.clone()
     }
