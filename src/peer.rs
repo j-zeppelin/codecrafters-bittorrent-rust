@@ -132,9 +132,11 @@ impl Peer {
             self.send_message(MessageTag::Request, &payload).await?;
 
             let (tag, block) = self.recv_message().await?;
-            if !matches!(tag, MessageTag::Piece) {
-                anyhow::bail!(format!("expected Piece, got {}", tag))
-            }
+            anyhow::ensure!(
+                matches!(tag, MessageTag::Piece),
+                "expected Piece, got {}",
+                tag
+            );
 
             piece_data[begin..begin + length].copy_from_slice(&block[8..]);
             begin += length;

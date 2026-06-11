@@ -1,8 +1,6 @@
 use anyhow::Context;
 use clap::Parser;
 use clap::Subcommand;
-use sha1::Digest;
-use sha1::Sha1;
 use std::fs;
 use std::net::SocketAddrV4;
 use std::path::PathBuf;
@@ -136,32 +134,27 @@ async fn main() -> anyhow::Result<()> {
             let torrent = Torrent::try_from(bytes)?;
             let peer_ips = torrent.discover_peers_ips().await?.peers;
 
-            let mut peer = torrent
-                .do_handshake(peer_ips[0])
-                .await
-                .context("handshake")?
-                .0;
+            let mut peers = futures::future::join_all(
+                peer_ips.into_iter().map(|ip| torrent.connect_to_peer(ip)),
+            )
+            .await
+            .into_iter()
+            .collect::<anyhow::Result<Vec<_>>>()?;
 
-            // wait for bitfield
-            let (tag, _) = peer.recv_message().await?;
-            if !matches!(tag, MessageTag::Bitfield) {
-                anyhow::bail!(format!("expected Bitfield, got {}", tag))
-            }
-
-            // send interested
-            peer.send_message(MessageTag::Interested, &[]).await?;
-
-            // wait for unchoke
-            let (tag, _) = peer.recv_message().await?;
-            if !matches!(tag, MessageTag::Unchoke) {
-                anyhow::bail!(format!("expected Unchoke, got {}", tag))
-            }
-
-            let mut result = vec![0u8; torrent.info.length];
+            let mut handles = Vec::new();
             let num_pieces = torrent.info.pieces.len() / 20;
 
             for piece_idx in 0..num_pieces {
-                let piece = peer.download_piece(&torrent, piece_idx).await?;
+                let torrent = torrent.clone();
+                let mut peer = peers.remove(piece_idx % peers.len());
+                handles.push(tokio::spawn(async move {
+                    peer.download_piece(&torrent, piece_idx).await
+                }));
+            }
+
+            let mut result = vec![0u8; torrent.info.length];
+            for (piece_idx, handle) in handles.into_iter().enumerate() {
+                let piece = handle.await??;
                 let begin = piece_idx * torrent.info.plength;
 
                 result[begin..begin + piece.len()].copy_from_slice(&piece);

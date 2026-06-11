@@ -7,15 +7,17 @@ use sha1::{Digest, Sha1};
 
 use crate::{
     bencoder::{self, Data, Decoder, Encoder},
-    peer::{Handshake, Peer},
+    peer::{Handshake, MessageTag, Peer},
     tracker::{TrackerRequest, TrackerResponse},
 };
 
+#[derive(Clone)]
 pub struct Torrent {
     pub announce: reqwest::Url,
     pub info: TorrentInfo,
 }
 
+#[derive(Clone)]
 pub struct TorrentInfo {
     pub length: usize,
     pub name: String,
@@ -104,6 +106,27 @@ impl Torrent {
         let handshake = Handshake::new(self.info_hash(), Self::generate_peer_id());
         let response = peer.send_handshake(handshake).await?;
         Ok((peer, response))
+    }
+
+    pub async fn connect_to_peer(&self, ip: SocketAddrV4) -> anyhow::Result<Peer> {
+        let (mut peer, _) = self.do_handshake(ip).await?;
+        let (tag, _) = peer.recv_message().await?;
+        anyhow::ensure!(
+            matches!(tag, MessageTag::Bitfield),
+            "expected Bitfield, got {}",
+            tag
+        );
+
+        peer.send_message(MessageTag::Interested, &[]).await?;
+
+        let (tag, _) = peer.recv_message().await?;
+        anyhow::ensure!(
+            matches!(tag, MessageTag::Unchoke),
+            "expected Bitfield, got {}",
+            tag
+        );
+
+        Ok(peer)
     }
 
     fn generate_peer_id() -> [u8; 20] {
