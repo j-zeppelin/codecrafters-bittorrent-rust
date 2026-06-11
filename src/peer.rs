@@ -1,11 +1,14 @@
 use std::net::SocketAddrV4;
 
 use anyhow::Context;
+use sha1::{Digest, Sha1};
 use strum_macros::{Display, EnumString};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
+
+use crate::torrent::Torrent;
 
 #[repr(C)]
 pub struct Handshake {
@@ -101,5 +104,52 @@ impl Peer {
         };
 
         Ok((tag, buf[1..].to_vec()))
+    }
+
+    pub async fn download_piece(
+        &mut self,
+        torrent: &Torrent,
+        idx: usize,
+    ) -> anyhow::Result<Vec<u8>> {
+        let piece_amount = torrent.info.length.div_ceil(torrent.info.plength);
+        let p_size = if idx == piece_amount - 1 && torrent.info.length % torrent.info.plength != 0 {
+            torrent.info.length % torrent.info.plength
+        } else {
+            torrent.info.plength
+        };
+
+        let mut piece_data = vec![0u8; p_size];
+        let mut begin = 0;
+
+        while begin < p_size {
+            let length = std::cmp::min(16 * 1024, p_size - begin);
+
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&(idx as u32).to_be_bytes());
+            payload.extend_from_slice(&(begin as u32).to_be_bytes());
+            payload.extend_from_slice(&(length as u32).to_be_bytes());
+
+            self.send_message(MessageTag::Request, &payload).await?;
+
+            let (tag, block) = self.recv_message().await?;
+            if !matches!(tag, MessageTag::Piece) {
+                anyhow::bail!(format!("expected Piece, got {}", tag))
+            }
+
+            piece_data[begin..begin + length].copy_from_slice(&block[8..]);
+            begin += length;
+        }
+
+        let expected_hash = &torrent.info.pieces[idx * 20..(idx + 1) * 20];
+        let actual_hash = Sha1::digest(&piece_data);
+        if expected_hash != actual_hash.as_slice() {
+            anyhow::bail!(format!(
+                "hashes do not match!\nexpected: {}\ngot: {:^50}",
+                hex::encode(expected_hash),
+                hex::encode(&actual_hash)
+            ))
+        }
+
+        Ok(piece_data.to_vec())
     }
 }
