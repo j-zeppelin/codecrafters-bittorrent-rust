@@ -1,8 +1,15 @@
-use anyhow::Ok;
+use std::net::SocketAddrV4;
+
+use anyhow::{Context, Ok};
 use bytes::Bytes;
+use rand::RngExt;
 use sha1::{Digest, Sha1};
 
-use crate::bencoder::{self, Data, Decoder, Encoder};
+use crate::{
+    bencoder::{self, Data, Decoder, Encoder},
+    peer::{Handshake, Peer},
+    tracker::{TrackerRequest, TrackerResponse},
+};
 
 pub struct Torrent {
     pub announce: reqwest::Url,
@@ -64,5 +71,42 @@ impl Torrent {
         let mut hasher = Sha1::new();
         hasher.update(encoded_info);
         hasher.finalize().into()
+    }
+
+    pub async fn discover_peers_ips(&self) -> anyhow::Result<TrackerResponse> {
+        let info_hash: String = self
+            .info_hash()
+            .iter()
+            .map(|b| format!("%{b:02x}"))
+            .collect();
+
+        let request = TrackerRequest {
+            peer_id: String::from("00112233445566778899"),
+            port: 6881,
+            uploaded: 0,
+            downloaded: 0,
+            left: self.info.length,
+            compact: 1,
+        };
+
+        let params = serde_urlencoded::to_string(&request)?;
+        let tracker_url = format!("{}?{}&info_hash={}", self.announce, params, info_hash);
+
+        let client = reqwest::Client::new();
+        let bytes = client.get(tracker_url).send().await?.bytes().await?;
+
+        TrackerResponse::try_from(bytes).context("parse TrackerResponse")
+    }
+
+    /// convenience function for constructing a Peer and sending a handshake right after
+    pub async fn do_handshake(&self, peer: SocketAddrV4) -> anyhow::Result<(Peer, Handshake)> {
+        let mut peer = Peer::open(peer).await?;
+        let handshake = Handshake::new(self.info_hash(), Self::generate_peer_id());
+        let response = peer.send_handshake(handshake).await?;
+        Ok((peer, response))
+    }
+
+    fn generate_peer_id() -> [u8; 20] {
+        rand::rng().random::<[u8; 20]>()
     }
 }

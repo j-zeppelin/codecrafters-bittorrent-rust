@@ -1,31 +1,40 @@
-use std::fs;
-use std::io::Read;
-use std::io::Write;
-use std::net::SocketAddrV4;
-
 use anyhow::Context;
 use clap::Parser;
 use clap::Subcommand;
-use rand::RngExt;
-use rand::distr::Alphanumeric;
-use tokio::io::AsyncReadExt;
-use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
+use std::fs;
+use std::net::SocketAddrV4;
+use std::path::PathBuf;
+use std::vec;
 
-use crate::tracker::TrackerRequest;
-use crate::tracker::TrackerResponse;
+use crate::peer::MessageTag;
 use crate::{bencoder::Decoder, torrent::Torrent};
 
 mod bencoder;
+mod peer;
 mod torrent;
 mod tracker;
 
 #[derive(Subcommand)]
 enum Command {
-    Decode { value: String },
-    Info { path: String },
-    Peers { path: String },
-    Handshake { path: String, peer_addr: String },
+    Decode {
+        value: String,
+    },
+    Info {
+        path: PathBuf,
+    },
+    Peers {
+        path: PathBuf,
+    },
+    Handshake {
+        path: PathBuf,
+        peer_addr: String,
+    },
+    DownloadPiece {
+        #[arg(short = 'o')]
+        output: PathBuf,
+        torrent: PathBuf,
+        piece_index: usize,
+    },
 }
 
 #[derive(Parser)]
@@ -46,6 +55,7 @@ async fn main() -> anyhow::Result<()> {
             let decoded_value = parser.parse()?;
             println!("{}", decoded_value);
         }
+
         Command::Info { path } => {
             let bytes = fs::read(&path)?;
             let torrent = Torrent::try_from(bytes)?;
@@ -63,29 +73,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Peers { path } => {
             let bytes = fs::read(&path)?;
             let torrent = Torrent::try_from(bytes)?;
-
-            let info_hash: String = torrent
-                .info_hash()
-                .iter()
-                .map(|b| format!("%{b:02x}"))
-                .collect();
-
-            let request = TrackerRequest {
-                peer_id: String::from("00112233445566778899"),
-                port: 6881,
-                uploaded: 0,
-                downloaded: 0,
-                left: torrent.info.length,
-                compact: 1,
-            };
-
-            let params = serde_urlencoded::to_string(&request)?;
-            let tracker_url = format!("{}?{}&info_hash={}", torrent.announce, params, info_hash);
-
-            let client = reqwest::Client::new();
-            let bytes = client.get(tracker_url).send().await?.bytes().await?;
-
-            let tracker_response = TrackerResponse::try_from(bytes)?;
+            let tracker_response = torrent.discover_peers_ips().await?;
             for addr in &tracker_response.peers {
                 println!("{addr}");
             }
@@ -93,30 +81,76 @@ async fn main() -> anyhow::Result<()> {
         Command::Handshake { path, peer_addr } => {
             let bytes = fs::read(&path)?;
             let torrent = Torrent::try_from(bytes)?;
+            let peer_addr = peer_addr.parse::<SocketAddrV4>()?;
 
-            let socket_addr: SocketAddrV4 = peer_addr.parse().context("parse peer address")?;
+            let handshake = torrent.do_handshake(peer_addr).await?.1;
 
-            let mut stream = TcpStream::connect(socket_addr).await?;
-            stream.write_all(&[19u8]).await?;
-            stream.write_all(b"BitTorrent protocol").await?;
-            stream.write_all(&[0; 8]).await?;
-            stream.write_all(&torrent.info_hash()).await?;
-            stream.write_all(generate_peer_id().as_bytes()).await?;
+            println!("Peer ID: {}", hex::encode(handshake.peer_id));
+        }
+        Command::DownloadPiece {
+            output,
+            torrent,
+            piece_index,
+        } => {
+            let bytes = fs::read(&torrent)?;
+            let torrent = Torrent::try_from(bytes)?;
+            let peer_ips = torrent.discover_peers_ips().await?.peers;
 
-            let mut res = vec![0u8; 68];
-            stream.read_exact(&mut res).await?;
+            let mut peer = torrent
+                .do_handshake(peer_ips[0])
+                .await
+                .context("handshake")?
+                .0;
 
-            println!("Peer ID: {}", hex::encode(&res[48..]));
+            // wait for bitfield
+            let (tag, _) = peer.recv_message().await?;
+            if !matches!(tag, MessageTag::Bitfield) {
+                anyhow::bail!(format!("expected Bitfield, got {}", tag))
+            }
+
+            // send interested
+            peer.send_message(MessageTag::Interested, &[]).await?;
+
+            // wait for unchoke
+            let (tag, _) = peer.recv_message().await?;
+            if !matches!(tag, MessageTag::Unchoke) {
+                anyhow::bail!(format!("expected Unchoke, got {}", tag))
+            }
+
+            let piece_amount = torrent.info.length.div_ceil(torrent.info.plength);
+            let p_size = if piece_index == piece_amount - 1
+                && torrent.info.length % torrent.info.plength != 0
+            {
+                torrent.info.length % torrent.info.plength
+            } else {
+                torrent.info.plength
+            };
+
+            let mut piece_data = vec![0u8; p_size];
+            let mut begin = 0;
+
+            while begin < p_size {
+                let length = std::cmp::min(16 * 1024, p_size - begin);
+
+                dbg!(length);
+                let mut payload = Vec::new();
+                payload.extend_from_slice(&(piece_index as u32).to_be_bytes());
+                payload.extend_from_slice(&(begin as u32).to_be_bytes());
+                payload.extend_from_slice(&(length as u32).to_be_bytes());
+
+                peer.send_message(MessageTag::Request, &payload).await?;
+
+                let (tag, block) = peer.recv_message().await?;
+                if !matches!(tag, MessageTag::Piece) {
+                    anyhow::bail!(format!("expected Piece, got {}", tag))
+                }
+
+                piece_data[begin..begin + length].copy_from_slice(&block[8..]);
+                begin += length;
+            }
+            fs::write(output, piece_data)?;
         }
     }
 
     Ok(())
-}
-
-fn generate_peer_id() -> String {
-    rand::rng()
-        .sample_iter(&Alphanumeric)
-        .take(20)
-        .map(char::from)
-        .collect()
 }

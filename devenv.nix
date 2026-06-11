@@ -14,9 +14,9 @@
   # https://devenv.sh/languages/
   languages.rust = {
     enable = true;
-    channel = "stable";
+    channel = "nightly";
     version = "latest";
-    components = ["rustc" "cargo" "clippy" "rustfmt" "rust-analyzer"];
+    components = ["rustc" "cargo" "clippy" "rustfmt" "rust-analyzer" "rust-src"];
   };
 
   # https://devenv.sh/languages/
