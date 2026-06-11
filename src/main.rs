@@ -29,6 +29,8 @@ enum Command {
         path: PathBuf,
         peer_addr: String,
     },
+
+    #[command(name = "download_piece")]
     DownloadPiece {
         #[arg(short = 'o')]
         output: PathBuf,
