@@ -134,13 +134,6 @@ async fn main() -> anyhow::Result<()> {
             let torrent = Torrent::try_from(bytes)?;
             let peer_ips = torrent.discover_peers_ips().await?.peers;
 
-            // let peers = futures::future::join_all(
-            //     peer_ips.into_iter().map(|ip| torrent.connect_to_peer(ip)),
-            // )
-            // .await
-            // .into_iter()
-            // .collect::<anyhow::Result<Vec<_>>>()?;
-
             let mut handles = Vec::new();
             let num_pieces = torrent.info.pieces.len() / 20;
 
