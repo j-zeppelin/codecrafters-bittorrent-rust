@@ -134,7 +134,7 @@ async fn main() -> anyhow::Result<()> {
             let torrent = Torrent::try_from(bytes)?;
             let peer_ips = torrent.discover_peers_ips().await?.peers;
 
-            let mut peers = futures::future::join_all(
+            let peers = futures::future::join_all(
                 peer_ips.into_iter().map(|ip| torrent.connect_to_peer(ip)),
             )
             .await
@@ -144,9 +144,8 @@ async fn main() -> anyhow::Result<()> {
             let mut handles = Vec::new();
             let num_pieces = torrent.info.pieces.len() / 20;
 
-            for piece_idx in 0..num_pieces {
+            for (piece_idx, mut peer) in (0..num_pieces).zip(peers.into_iter()) {
                 let torrent = torrent.clone();
-                let mut peer = peers.remove(piece_idx % peers.len());
                 handles.push(tokio::spawn(async move {
                     peer.download_piece(&torrent, piece_idx).await
                 }));
